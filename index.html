@@ -46,7 +46,13 @@
       <form id="keyForm">
         <label for="keyIn">Google Gemini key (optional, free from aistudio.google.com)</label>
         <input id="keyIn" type="password" autocomplete="off" placeholder="AIza…">
-        <button class="primary">Save key</button>
+        <label for="voiceSel">How to hear you</label>
+        <select id="voiceSel">
+          <option value="auto">Automatic: browser's recognizer if it has one, else Gemini</option>
+          <option value="gemini">Always Gemini (better with mixed languages, needs internet)</option>
+        </select>
+        <p id="voiceNow" class="sub"></p>
+        <button class="primary">Save</button>
       </form>
       <button id="resetBtn" class="quiet">Reset to sample babies</button>
     </section>

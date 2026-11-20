@@ -123,39 +123,136 @@ function say(text, then) {
 }
 
 // ---------- speech in ----------
+// Two ways to hear her:
+//  "browser": the phone's own recognizer (Chrome / Edge, incl. Android Chrome). Fast, streams words live.
+//  "gemini":  record the audio here and have Gemini transcribe it. Works in any browser with a mic
+//             (e.g. Firefox, which has no recognizer) and copes well with mixed languages. Needs the free key.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
+let rec = null; // whatever is listening now; has abort()
+let browserVoiceBroken = false; // the recognizer exists but failed (e.g. Chromium without Google's service)
+
+function voiceMode() {
+  if (data.voice === "gemini" && data.geminiKey && window.MediaRecorder) return "gemini";
+  if (SR && !browserVoiceBroken) return "browser";
+  if (window.MediaRecorder && navigator.mediaDevices?.getUserMedia && data.geminiKey) return "gemini";
+  return "none";
+}
+
+function noVoice(reason) {
+  convo.paused = true;
+  setMic("idle");
+  const msg = reason || "Voice input needs Chrome or Edge, or a free Gemini key in Settings (⚙). You can type in the box meanwhile.";
+  logLine("sys", msg);
+  toast(msg);
+  $("#typed").focus();
+}
+
 function listen() {
   if (convo.paused) return;
-  if (!SR) { $("#typed").focus(); return; }
   stopListening();
-  rec = new SR();
-  rec.lang = LANGS[data.lang].speech;
-  rec.interimResults = true;
-  rec.maxAlternatives = 1;
-  let final = null, heardAnything = false;
-  const timer = setTimeout(() => { if (!heardAnything) rec && rec.abort(); }, 6000);
-  rec.onresult = (e) => {
+  const mode = voiceMode();
+  if (mode === "browser") return listenBrowser();
+  if (mode === "gemini") return listenGemini();
+  noVoice();
+}
+
+function listenBrowser() {
+  const r = new SR();
+  rec = r;
+  r.lang = LANGS[data.lang].speech;
+  r.interimResults = true;
+  r.maxAlternatives = 1;
+  let final = null, heardAnything = false, fatal = null;
+  const timer = setTimeout(() => { if (!heardAnything) r.abort(); }, 6000);
+  r.onresult = (e) => {
     heardAnything = true;
     let text = "";
-    for (const r of e.results) text += r[0].transcript;
+    for (const x of e.results) text += x[0].transcript;
     $("#interim").textContent = text;
     const last = e.results[e.results.length - 1];
     if (last.isFinal) final = { text, confidence: last[0].confidence };
   };
-  rec.onerror = () => {};
-  rec.onend = () => {
+  r.onerror = (e) => {
+    if (["network", "service-not-allowed", "language-not-supported", "audio-capture"].includes(e.error)) fatal = e.error;
+    if (e.error === "not-allowed") fatal = "not-allowed";
+  };
+  r.onend = () => {
     clearTimeout(timer);
     $("#interim").textContent = "";
-    rec = null;
+    if (rec === r) rec = null;
     setMic("idle");
     if (convo.paused) return;
+    if (fatal === "not-allowed") return noVoice("The microphone is blocked. Allow it for this site in the browser's address bar, then tap the mic.");
+    if (fatal) {
+      // The browser has a recognizer but it doesn't work here; fall back to Gemini if we can.
+      browserVoiceBroken = true;
+      if (voiceMode() === "gemini") return listen();
+      return noVoice(`This browser's speech recognizer failed (${fatal}). Add a free Gemini key in Settings (⚙) to use voice here, or use Chrome.`);
+    }
     if (final && final.text.trim()) handle(final.text, final.confidence);
     else notHeard();
   };
   setMic("listening");
-  try { rec.start(); } catch { setMic("idle"); }
+  try { r.start(); } catch { setMic("idle"); }
 }
+
+let micStream = null;
+async function listenGemini() {
+  try {
+    if (!micStream || !micStream.active) micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch {
+    return noVoice("The microphone is blocked or missing. Allow it for this site, then tap the mic.");
+  }
+  const type = ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t)) || "";
+  const mr = new MediaRecorder(micStream, type ? { mimeType: type } : undefined);
+  const chunks = [];
+  mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+
+  // Decide when she has finished: wait for speech, then stop after ~1.4 s of quiet.
+  const ctx = new AudioContext();
+  const src = ctx.createMediaStreamSource(micStream);
+  const an = ctx.createAnalyser();
+  an.fftSize = 1024;
+  src.connect(an);
+  const buf = new Float32Array(an.fftSize);
+  const t0 = performance.now();
+  let noise = 0.01, spoke = false, lastLoud = 0, aborted = false;
+  const tick = setInterval(() => {
+    an.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (const v of buf) sum += v * v;
+    const rms = Math.sqrt(sum / buf.length);
+    const now = performance.now() - t0;
+    if (now < 400) { noise = Math.max(noise, rms); return; } // learn the room's noise first
+    if (rms > Math.max(0.02, noise * 2.5)) { spoke = true; lastLoud = now; }
+    if (!spoke && now > 6000) stop();
+    else if (spoke && now - lastLoud > 1400) stop();
+    else if (now > 15000) stop();
+  }, 100);
+  function stop() { clearInterval(tick); if (mr.state !== "inactive") mr.stop(); }
+
+  rec = { abort() { aborted = true; stop(); }, finish() { spoke = true; stop(); } };
+  mr.onstop = async () => {
+    ctx.close();
+    if (rec && !aborted) rec = null;
+    if (aborted || convo.paused) { setMic("idle"); return; }
+    if (!spoke) { setMic("idle"); return notHeard(); }
+    setMic("thinking");
+    try {
+      const blob = new Blob(chunks, { type: mr.mimeType || type });
+      const text = await geminiTranscribe(blob);
+      setMic("idle");
+      if (text) handle(text, 1);
+      else notHeard();
+    } catch (e) {
+      setMic("idle");
+      noVoice("Couldn't reach Gemini to understand the audio: " + e.message);
+    }
+  };
+  mr.start();
+  setMic("listening");
+}
+
 function stopListening() {
   if (rec) { const r = rec; rec = null; r.onend = null; try { r.abort(); } catch {} }
   setMic("idle");
@@ -508,39 +605,70 @@ skin normal|pustules (boils, spots); jaundice none|face (yellow face or eyes)|pa
 breathing normal|fast|indrawing (chest pulling in). Set everything_else_normal only if she says the rest is all fine.
 If the app just asked about one field, a short answer like "normal", "nahi" or "illa" answers that field.`;
 
-async function geminiExtract(text, asking) {
-  const input = [{ type: "text", text: (asking ? `The app just asked about: ${asking}.\n` : "") + `She said: "${text}"` }];
+const TRANSCRIBE_SYSTEM = `Transcribe this short voice note from an ASHA health worker in India, exactly as spoken.
+She may mix Hindi, Tamil and English in one sentence. Write Hindi words in Devanagari, Tamil words in Tamil script,
+and English words in English. Write numbers as digits (e.g. 2.8). Output only the transcript, nothing else.
+If there is no speech, output nothing.`;
+
+const blobToBase64 = (blob) =>
+  new Promise((ok, bad) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(",")[1]);
+    r.onerror = bad;
+    r.readAsDataURL(blob);
+  });
+
+async function geminiTranscribe(blob) {
+  const mime = (blob.type || "audio/ogg").split(";")[0];
+  const input = [
+    { type: "text", text: `The app's language setting is ${LANGS[data.lang].label}.` },
+    { type: "audio", data: await blobToBase64(blob), mime_type: mime },
+  ];
+  return (await geminiText(input, TRANSCRIBE_SYSTEM)).trim().replace(/^["“]|["”]$/g, "");
+}
+
+// One Gemini request; tries the next free model if one is busy.
+async function geminiText(input, system, schema) {
   let lastErr;
   for (const model of GEMINI_MODELS) {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 7000);
+    const t = setTimeout(() => ctrl.abort(), 12000);
     try {
+      const body = { model, input, system_instruction: system, store: false };
+      if (schema) body.response_format = { type: "text", mime_type: "application/json", schema };
       const res = await fetch(GEMINI_URL, {
         method: "POST",
         signal: ctrl.signal,
         headers: { "Content-Type": "application/json", "x-goog-api-key": data.geminiKey },
-        body: JSON.stringify({
-          model, input, system_instruction: EXTRACT_SYSTEM, store: false,
-          response_format: { type: "text", mime_type: "application/json", schema: EXTRACT_SCHEMA },
-        }),
+        body: JSON.stringify(body),
       });
       let json = await res.json().catch(() => null);
       if (Array.isArray(json)) json = json[0];
-      if (!res.ok) { lastErr = new Error(json?.error?.message || `HTTP ${res.status}`); continue; }
-      const blocks = (json?.steps || json?.outputs || []).flatMap((s) => (s.content ? s.content : [s]));
-      const out = blocks.filter((b) => b && typeof b.text === "string" && (!b.type || b.type === "text")).map((b) => b.text).join("");
-      const j = JSON.parse(out.replace(/^```(?:json)?|```$/g, "").trim());
-      const fields = {};
-      if (j.weight_kg > 0) fields.weight = Math.round(j.weight_kg * 100) / 100;
-      for (const f of FIELDS) if (f !== "weight" && OPTIONS[f].includes(j[f])) fields[f] = j[f];
-      return { fields, fits: !!j.fits, limp: !!j.limp_or_very_sleepy, allOk: !!j.everything_else_normal };
+      if (!res.ok) {
+        const err = new Error(res.status === 400 || res.status === 403 ? "the Gemini key was rejected, check it in Settings" : json?.error?.message || `HTTP ${res.status}`);
+        err.fatal = ![404, 429, 500, 503].includes(res.status);
+        throw err;
+      }
+      const blocks = (json?.steps || json?.outputs || []).flatMap((x) => (x.content ? x.content : [x]));
+      return blocks.filter((b) => b && typeof b.text === "string" && (!b.type || b.type === "text")).map((b) => b.text).join("");
     } catch (e) {
-      lastErr = e;
+      lastErr = e.name === "AbortError" ? new Error("no answer in time, check the internet") : e;
+      if (e.fatal) break;
     } finally {
       clearTimeout(t);
     }
   }
   throw lastErr;
+}
+
+async function geminiExtract(text, asking) {
+  const input = [{ type: "text", text: (asking ? `The app just asked about: ${asking}.\n` : "") + `She said: "${text}"` }];
+  const out = await geminiText(input, EXTRACT_SYSTEM, EXTRACT_SCHEMA);
+  const j = JSON.parse(out.replace(/^```(?:json)?|```$/g, "").trim());
+  const fields = {};
+  if (j.weight_kg > 0) fields.weight = Math.round(j.weight_kg * 100) / 100;
+  for (const f of FIELDS) if (f !== "weight" && OPTIONS[f].includes(j[f])) fields[f] = j[f];
+  return { fields, fits: !!j.fits, limp: !!j.limp_or_very_sleepy, allOk: !!j.everything_else_normal };
 }
 
 // ---------- UI ----------
@@ -559,7 +687,7 @@ function show(v, baby) {
 function setMic(state) {
   const b = $("#mic");
   b.dataset.state = state;
-  $("#micLabel").textContent = S().ui[state === "listening" ? "listening" : state === "speaking" ? "speaking" : "tapToSpeak"];
+  $("#micLabel").textContent = S().ui[{ listening: "listening", speaking: "speaking", thinking: "thinking" }[state] || "tapToSpeak"];
 }
 
 function logLine(who, text) {
@@ -695,7 +823,15 @@ function render() {
   if (view === "baby") renderBaby();
   if (view === "month") renderMonth();
   if (view === "visit") renderVisit();
-  if (view === "settings") $("#keyIn").value = data.geminiKey;
+  if (view === "settings") {
+    $("#keyIn").value = data.geminiKey;
+    $("#voiceSel").value = data.voice || "auto";
+    const m = voiceMode();
+    $("#voiceNow").textContent =
+      m === "browser" ? "Voice now: this browser's speech recognizer." :
+      m === "gemini" ? "Voice now: recorded here, understood by Gemini." :
+      "Voice now: not available. This browser has no speech recognizer (Firefox doesn't), so add a Gemini key or use Chrome.";
+  }
   setMic($("#mic").dataset.state || "idle");
 }
 
@@ -715,6 +851,7 @@ document.addEventListener("click", (e) => {
 });
 
 $("#mic").addEventListener("click", () => {
+  if (rec?.finish) { rec.finish(); return; } // recording: tap again = "I'm done"
   if (rec) { stopListening(); return; }
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   if (view !== "visit" || convo.step === "idle" || convo.step === "saved") return startConversation();
@@ -744,6 +881,8 @@ $("#lang").addEventListener("change", (e) => { data.lang = e.target.value; persi
 $("#keyForm").addEventListener("submit", (e) => {
   e.preventDefault();
   data.geminiKey = $("#keyIn").value.trim();
+  data.voice = $("#voiceSel").value;
+  browserVoiceBroken = false;
   persist();
   toast("✓");
 });

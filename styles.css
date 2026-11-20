@@ -146,6 +146,8 @@ h2 { font-size: 19px; margin: 18px 0 8px; }
 #mic svg { width: 40px; height: 40px; fill: currentColor; }
 #mic[data-state="listening"] { background: var(--bad); animation: listen 1s ease-in-out infinite; }
 #mic[data-state="speaking"] { background: var(--ok); }
+#mic[data-state="thinking"] { background: var(--warn); }
+#log li.sys { align-self: center; background: var(--warn-bg); color: var(--warn); font-size: 15px; text-align: center; }
 @keyframes listen { 50% { box-shadow: 0 0 0 14px rgb(179 38 30 / .2); } }
 #micLabel { text-align: center; font-size: 14px; color: var(--muted); }
 
@@ -154,7 +156,7 @@ h2 { font-size: 19px; margin: 18px 0 8px; }
   background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 99px; font-weight: 600;
 }
 
-#settings form { display: grid; gap: 8px; }
-#settings input { min-height: 48px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+#settings form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+#settings input, #settings select { width: 100%; min-width: 0; min-height: 48px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

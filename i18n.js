@@ -61,7 +61,7 @@ const en = {
   },
   sign: { fits: "fits", limp: "limp or very sleepy" },
   ui: {
-    tapToSpeak: "Tap and speak", listening: "Listening…", speaking: "Speaking…",
+    tapToSpeak: "Tap and speak", listening: "Listening…", speaking: "Speaking…", thinking: "Understanding…",
     typeInstead: "Or type here", send: "Send", endVisit: "End visit", startVisit: "Start visit",
     dueToday: "Due", babies: "Babies", month: "This month", home: "Home", settings: "Settings",
     daysOld: (n) => `${n} days old`, nextDue: (d, w) => `Day ${d} · ${w}`, complete: "Schedule complete",
@@ -126,7 +126,7 @@ const hi = {
   },
   sign: { fits: "झटके", limp: "सुस्त, बहुत सो रहा" },
   ui: {
-    tapToSpeak: "दबाइए और बोलिए", listening: "सुन रही हूँ…", speaking: "बोल रही हूँ…",
+    tapToSpeak: "दबाइए और बोलिए", listening: "सुन रही हूँ…", speaking: "बोल रही हूँ…", thinking: "समझ रही हूँ…",
     typeInstead: "या यहाँ लिखिए", send: "भेजें", endVisit: "विज़िट बंद करें", startVisit: "विज़िट शुरू करें",
     dueToday: "बाकी विज़िट", babies: "बच्चे", month: "इस महीने", home: "होम", settings: "सेटिंग",
     daysOld: (n) => `${n} दिन का`, nextDue: (d, w) => `दिन ${d} · ${w}`, complete: "शेड्यूल पूरा",
@@ -191,7 +191,7 @@ const ta = {
   },
   sign: { fits: "வலிப்பு", limp: "சோர்வா, ரொம்ப தூங்குது" },
   ui: {
-    tapToSpeak: "அழுத்தி பேசுங்க", listening: "கேக்குறேன்…", speaking: "பேசுறேன்…",
+    tapToSpeak: "அழுத்தி பேசுங்க", listening: "கேக்குறேன்…", speaking: "பேசுறேன்…", thinking: "புரிஞ்சுக்கிறேன்…",
     typeInstead: "இல்ல இங்க டைப் பண்ணுங்க", send: "அனுப்பு", endVisit: "விசிட் முடி", startVisit: "விசிட் தொடங்கு",
     dueToday: "வர வேண்டிய விசிட்", babies: "குழந்தைங்க", month: "இந்த மாசம்", home: "முகப்பு", settings: "செட்டிங்ஸ்",
     daysOld: (n) => `${n} நாள்`, nextDue: (d, w) => `${d}-ஆம் நாள் · ${w}`, complete: "ஷெட்யூல் முடிஞ்சது",
