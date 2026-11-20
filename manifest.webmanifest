@@ -1,0 +1,10 @@
+{
+  "name": "AshaVaani",
+  "short_name": "AshaVaani",
+  "description": "Voice visit log for ASHA workers",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#fbf6ef",
+  "theme_color": "#7a2e1f",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
