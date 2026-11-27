@@ -141,14 +141,13 @@ function voiceMode() {
 function noVoice(reason) {
   convo.paused = true;
   setMic("idle");
-  const msg = reason || "Voice input needs Chrome or Edge, or a free Gemini key in Settings (⚙). You can type in the box meanwhile.";
+  const msg = reason || "Voice input needs Chrome or Edge, or a free Gemini key under “Settings and privacy” on the home screen. Meanwhile, use “Type instead” below the mic.";
   logLine("sys", msg);
-  toast(msg);
   $("#typed").focus();
 }
 
 function listen() {
-  if (convo.paused) return;
+  if (convo.paused || QUIET) return;
   stopListening();
   const mode = voiceMode();
   if (mode === "browser") return listenBrowser();
@@ -187,7 +186,7 @@ function listenBrowser() {
       // The browser has a recognizer but it doesn't work here; fall back to Gemini if we can.
       browserVoiceBroken = true;
       if (voiceMode() === "gemini") return listen();
-      return noVoice(`This browser's speech recognizer failed (${fatal}). Add a free Gemini key in Settings (⚙) to use voice here, or use Chrome.`);
+      return noVoice(`This browser's speech recognizer failed (${fatal}). Add a free Gemini key under "Settings and privacy" to use voice here, or use Chrome.`);
     }
     if (final && final.text.trim()) handle(final.text, final.confidence);
     else notHeard();
@@ -270,6 +269,7 @@ function resetConvo() {
     failures: 0, pending: null, candidates: [], newMother: null, backToReadback: false, paused: false,
   });
   $("#log").innerHTML = "";
+  clearCaptions();
 }
 
 function ask(text, step) {
@@ -687,15 +687,31 @@ function show(v, baby) {
 function setMic(state) {
   const b = $("#mic");
   b.dataset.state = state;
-  $("#micLabel").textContent = S().ui[{ listening: "listening", speaking: "speaking", thinking: "thinking" }[state] || "tapToSpeak"];
+  const label = S().ui[{ listening: "listening", speaking: "speaking", thinking: "thinking" }[state] || "tapToSpeak"];
+  $("#micLabel").textContent = label;
+  b.setAttribute("aria-label", label);
 }
 
+// The conversation is shown as captions (latest line from each side), with the full log folded away.
 function logLine(who, text) {
   const li = document.createElement("li");
   li.className = who;
   li.textContent = text;
   $("#log").append(li);
-  li.scrollIntoView({ block: "nearest" });
+  if (who === "her") {
+    $("#capHer").textContent = `${S().ui.youSaid}: “${text}”`;
+  } else if (who === "sys") {
+    $("#capSys").textContent = text;
+  } else {
+    $("#capApp").textContent = text;
+  }
+  $("#convoLog summary").textContent = S().ui.conversation($("#log").children.length);
+}
+
+function clearCaptions() {
+  $("#capApp").textContent = "";
+  $("#capHer").textContent = "";
+  $("#capSys").textContent = "";
 }
 
 function toast(text) {
@@ -703,94 +719,148 @@ function toast(text) {
   t.textContent = text;
   t.hidden = false;
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => (t.hidden = true), 2500);
+  toast.t = setTimeout(() => (t.hidden = true), 2600);
 }
 
-function statusChip(s) {
-  return `<span class="chip ${s.status}">${esc(S().ui[s.status])}</span>`;
+const fmtDate = (d) => spokenDate(d);
+
+// Six marks, one per scheduled visit: filled = done, ringed = due, struck = missed, faint = later.
+function track(b) {
+  const s = schedule(b);
+  const done = s.filter((x) => x.status === "done").length;
+  return `<span class="track" role="img" aria-label="${esc(S().ui.visitsDone(done))}">${s
+    .map((x) => `<i class="${x.status}"><b>${x.day}</b></i>`)
+    .join("")}</span>`;
 }
 
 function renderHome() {
   const u = S().ui;
-  const due = data.babies.map((b) => ({ b, s: currentVisit(b) })).filter(({ s }) => s && s.status === "due");
-  const rows = data.babies
-    .map((b) => {
-      const s = currentVisit(b);
-      const age = daysBetween(b.dob, today());
-      const missed = schedule(b).filter((x) => x.status === "missed").length;
-      const nextTxt = s ? u.nextDue(s.day, whenWord(s)) : u.complete;
-      return `<button class="baby ${s ? s.status : "complete"}" data-baby="${b.id}">
-        <span class="bname">${esc(S().babyOf(nameOf(b)))}</span>
-        <span class="bmeta">${esc(u.daysOld(age))}${missed ? ` · <b class="miss">${missed} ${esc(u.missed)}</b>` : ""}</span>
-        <span class="bnext">${esc(nextTxt)}</span>
-      </button>`;
-    })
-    .join("");
+  const rows = data.babies.map((b) => ({ b, s: currentVisit(b) }));
+  const due = rows.filter(({ s }) => s && s.status === "due");
   $("#home").innerHTML = `
-    ${due.length ? `<h2>${esc(u.dueToday)}</h2><div class="due">${due
-      .map(({ b, s }) => `<button class="dueitem" data-start="${b.id}"><b>${esc(nameOf(b))}</b> · ${esc(S().day)} ${s.day} · ${esc(whenWord(s))}</button>`)
-      .join("")}</div>` : ""}
-    <h2>${esc(u.babies)}</h2>
-    <div class="babies">${rows}</div>
-    <p class="hint">${esc(u.ask)}</p>`;
+    <h2>${esc(u.todayH)}</h2>
+    ${due.length
+      ? `<ul class="duelist">${due
+          .map(({ b, s }) => `<li>
+            <div class="who"><strong>${esc(S().babyOf(nameOf(b)))}</strong>
+              <span class="when ${s.off > 0 ? "late" : ""}">${esc(S().ui.visitMeta(s.day, whenWord(s)))}</span></div>
+            <button class="primary" data-start="${b.id}">${esc(u.startDay(s.day))}</button>
+          </li>`)
+          .join("")}</ul>`
+      : `<p class="muted">${esc(u.noneDue)}</p>`}
+
+    <h2>${esc(u.allBabies)} <span class="count">${data.babies.length}</span></h2>
+    <ul class="register">${rows
+      .map(({ b, s }) => {
+        const missed = schedule(b).filter((x) => x.status === "missed").map((x) => x.day);
+        return `<li><button class="regrow" data-baby="${b.id}">
+          <span class="who"><strong>${esc(S().babyOf(nameOf(b)))}</strong>
+            <span class="muted">${esc(u.daysOld(daysBetween(b.dob, today())))}${missed.length ? ` · <span class="late">${esc(u.missedDays(missed))}</span>` : ""}</span></span>
+          ${track(b)}
+          <span class="next">${s ? esc(u.nextDue(s.day, whenWord(s))) : esc(u.complete)}</span>
+        </button></li>`;
+      })
+      .join("")}</ul>
+
+    <p class="muted small">${esc(u.ask)}</p>
+    <button class="link" data-view="settings">${esc(u.settingsLink)}</button>`;
 }
 
 function renderBaby() {
   const b = shownBaby;
   if (!b) return;
   const u = S().ui;
-  const s = schedule(b);
   const cur = currentVisit(b);
   $("#baby").innerHTML = `
     <h2>${esc(S().babyOf(nameOf(b)))}</h2>
-    <p class="sub">${esc(u.daysOld(daysBetween(b.dob, today())))}</p>
-    <ol class="timeline">${s
+    <p class="muted">${esc(u.born(fmtDate(b.dob), daysBetween(b.dob, today())))}</p>
+    ${track(b)}
+    <ol class="schedule">${schedule(b)
       .map((x) => `<li class="${x.status}">
-        <div class="tday">${esc(S().day)} ${x.day}</div>
-        <div class="tbody">${statusChip(x)} <span class="tdate">${esc(spokenDate(x.date))}</span>
-        ${x.visit ? `<div class="tvals">${FIELDS.map((f) => `<span>${esc(S().label[f])}: ${esc(valueText(f, x.visit[f]))}</span>`).join("")}
-          ${x.visit.referral ? `<span class="ref">⚠ ${esc(u.referral)}</span>` : ""}${x.visit.notes ? `<span>${esc(S().label.notes)}: ${esc(x.visit.notes)}</span>` : ""}</div>` : ""}
-        </div></li>`)
+        <span class="sday">${esc(S().day)} ${x.day}</span>
+        <span class="sbody">
+          <span class="sline"><span class="status ${x.status}">${esc(u[x.status])}</span> <span class="muted">${esc(fmtDate(x.date))}</span></span>
+          ${x.visit
+            ? `<span class="svals">${FIELDS.map((f) => `<span>${esc(S().label[f])}: <b>${esc(valueText(f, x.visit[f]))}</b></span>`).join("")}</span>
+               ${x.visit.referral ? `<span class="late strong">${esc(u.referral)}</span>` : ""}
+               ${x.visit.notes ? `<span class="muted">${esc(S().label.notes)}: ${esc(x.visit.notes)}</span>` : ""}`
+            : ""}
+        </span></li>`)
       .join("")}</ol>
-    ${cur ? `<button class="primary" data-start="${b.id}">${esc(u.startVisit)} · ${esc(S().day)} ${cur.day}</button>` : `<p class="sub">${esc(u.complete)}</p>`}`;
+    ${cur ? `<button class="primary wide" data-start="${b.id}">${esc(u.startDay(cur.day))}</button>` : `<p class="ok strong">${esc(u.complete)}</p>`}`;
 }
 
 function renderMonth() {
   const u = S().ui;
   const m = monthStats();
-  const month = new Date().toLocaleDateString(LANGS[data.lang].speech, { month: "long", year: "numeric" });
+  const month = new Date().toLocaleDateString(LANGS[data.lang].speech, { month: "long" });
+  const open = data.babies.filter((b) => !isComplete(b));
   $("#month").innerHTML = `
-    <h2>${esc(u.month)} · ${esc(month)}</h2>
-    <div class="big">₹${m.amount}</div>
-    <p class="sub">${esc(u.incentive)}</p>
-    <div class="stats">
-      <div><b>${m.schedules}</b><span>${esc(u.schedules)}</span></div>
-      <div><b>${m.visits}</b><span>${esc(u.visits)}</span></div>
-      <div><b>${m.referrals}</b><span>${esc(u.referrals)}</span></div>
-    </div>
-    <ul class="done">${m.done.map((b) => `<li>✓ ${esc(S().babyOf(nameOf(b)))} · ₹${INCENTIVE}</li>`).join("")}</ul>`;
+    <h2>${esc(u.claimTitle(month))}</h2>
+    <p class="amount">₹${m.amount}</p>
+    <p class="muted">${esc(u.earned(m.schedules))}</p>
+
+    <h3>${esc(u.completedH)}</h3>
+    ${m.done.length
+      ? `<ul class="claims">${m.done
+          .map((b) => `<li><span>${esc(S().babyOf(nameOf(b)))} <span class="muted">${esc(u.completedOn(fmtDate(b.visits[42].date)))}</span></span><b>₹${INCENTIVE}</b></li>`)
+          .join("")}</ul>`
+      : `<p class="muted">${esc(u.nothingYet)}</p>`}
+
+    <h3>${esc(u.inProgressH)}</h3>
+    <p class="muted small">${esc(u.payOnComplete(INCENTIVE))}</p>
+    <ul class="claims">${open
+      .map((b) => {
+        const done = Object.keys(b.visits).length;
+        const missed = schedule(b).filter((x) => x.status === "missed").map((x) => x.day);
+        return `<li><span>${esc(S().babyOf(nameOf(b)))} <span class="muted">${esc(u.visitsOf(done))}</span>
+          ${missed.length ? `<span class="late"> · ${esc(u.missedDays(missed))}</span>` : ""}</span>
+          ${track(b)}</li>`;
+      })
+      .join("")}</ul>
+    <p class="muted small">${esc(u.logged(m.visits, m.referrals))}</p>`;
+}
+
+function dangerText() {
+  const s = S();
+  return dangerSigns()
+    .map((d) => (d.includes(":") ? valueText(...d.split(":")) : s.sign[d]))
+    .join(", ");
 }
 
 function renderVisit() {
   const s = S();
+  const u = s.ui;
   const b = convo.baby;
-  $("#visitHead").innerHTML = b
-    ? `<b>${esc(s.babyOf(nameOf(b)))}</b> · ${esc(s.day)} ${convo.day}`
-    : "";
-  const signs = dangerSigns();
-  $("#danger").hidden = !signs.length;
-  $("#danger").innerHTML = `⚠ ${esc(s.danger)}`;
-  $("#checklist").hidden = !b;
-  $("#checklist").innerHTML = FIELDS.map((f) => {
-    const v = convo.form[f];
-    const bad = DANGER[f]?.includes(v);
-    const asking = convo.step === "field" && convo.asking === f;
-    return `<div class="field ${v != null ? "filled" : ""} ${bad ? "bad" : ""} ${asking ? "asking" : ""}" data-field="${f}">
-      <span class="flabel">${esc(s.label[f])}</span>
-      <span class="fval">${v != null ? esc(valueText(f, v)) : "—"}</span></div>`;
-  }).join("") +
-    convo.signs.map((x) => `<div class="field filled bad"><span class="flabel">⚠</span><span class="fval">${esc(s.sign[x])}</span></div>`).join("") +
-    (convo.form.notes ? `<div class="field filled wide"><span class="flabel">${esc(s.label.notes)}</span><span class="fval">${esc(convo.form.notes)}</span></div>` : "");
+  if (!b) {
+    $("#sheet").innerHTML = `
+      <h2>${esc(s.whose)}</h2>
+      <p class="muted">${esc(u.whoseHint)}</p>
+      <div class="choices">${data.babies
+        .filter((x) => currentVisit(x))
+        .map((x) => `<button class="secondary" data-start="${x.id}">${esc(nameOf(x))}</button>`)
+        .join("")}</div>`;
+  } else {
+    const signs = dangerSigns();
+    $("#sheet").innerHTML = `
+      <div class="sheethead">
+        <div><h2>${esc(s.babyOf(nameOf(b)))}</h2>
+        <p class="muted">${esc(u.visitMeta(convo.day, fmtDate(today())))}</p></div>
+        ${track(b)}
+      </div>
+      ${signs.length ? `<div class="alert" role="alert"><strong>${esc(u.dangerTitle)}: ${esc(dangerText())}.</strong> ${esc(u.referToday)}</div>` : ""}
+      <dl class="rows">${FIELDS.map((f) => {
+        const v = convo.form[f];
+        const bad = DANGER[f]?.includes(v);
+        const asking = convo.step === "field" && convo.asking === f;
+        return `<div class="row ${v != null ? "filled" : ""} ${bad ? "bad" : ""} ${asking ? "asking" : ""}">
+          <dt>${esc(s.label[f])}</dt>
+          <dd>${v != null ? esc(valueText(f, v)) : `<span class="muted">${esc(asking ? u.askingNow : u.notYet)}</span>`}</dd></div>`;
+      }).join("")}
+      ${convo.signs.map((x) => `<div class="row filled bad"><dt>${esc(u.dangerTitle)}</dt><dd>${esc(s.sign[x])}</dd></div>`).join("")}
+      ${convo.form.notes ? `<div class="row filled"><dt>${esc(s.label.notes)}</dt><dd>${esc(convo.form.notes)}</dd></div>` : ""}
+      </dl>`;
+  }
 
   const tap = $("#tap");
   if (convo.tap && convo.asking) {
@@ -798,27 +868,33 @@ function renderVisit() {
     tap.hidden = false;
     tap.innerHTML =
       f === "weight"
-        ? `<input id="wIn" type="number" inputmode="decimal" step="0.05" min="1" max="6" placeholder="2.8"><button data-weight>${esc(s.kilos)} ✓</button>`
-        : OPTIONS[f].map((v) => `<button data-tap="${f}:${v}">${esc(valueText(f, v))}</button>`).join("");
+        ? `<label class="weight"><input id="wIn" type="number" inputmode="decimal" step="0.05" min="1" max="6" aria-label="${esc(s.label.weight)}"> ${esc(s.kilos)}</label><button class="primary" data-weight>${esc(u.useWeight)}</button>`
+        : OPTIONS[f].map((v) => `<button class="secondary" data-tap="${f}:${v}">${esc(valueText(f, v))}</button>`).join("");
   } else {
     tap.hidden = true;
     tap.innerHTML = "";
   }
-  const readback = convo.step === "readback";
-  $("#saveBtns").hidden = !readback;
+  $("#saveBtns").hidden = convo.step !== "readback";
+  $("#saveYes").textContent = u.saveVisit;
+  $("#saveNo").textContent = u.changeSomething;
+  $("#endBtn").textContent = u.leave;
+  $("#convoLog").hidden = !$("#log").children.length;
 }
 
 function render() {
   for (const v of ["home", "baby", "month", "visit", "settings"]) $("#" + v).hidden = v !== view;
-  for (const n of document.querySelectorAll("nav button")) n.classList.toggle("on", n.dataset.view === view);
   const u = S().ui;
-  $("#typed").placeholder = u.typeInstead;
-  $("#sendBtn").textContent = u.send;
-  $("#endBtn").textContent = u.endVisit;
-  document.querySelector('[data-view="home"]').textContent = u.home;
-  document.querySelector('[data-view="month"]').textContent = u.month;
+  for (const n of document.querySelectorAll(".navbtn")) {
+    n.textContent = u[n.dataset.view];
+    n.setAttribute("aria-current", n.dataset.view === view ? "page" : "false");
+  }
+  for (const l of document.querySelectorAll("[data-lang]")) l.setAttribute("aria-pressed", String(l.dataset.lang === data.lang));
+  $("#dateline").textContent = new Date().toLocaleDateString(LANGS[data.lang].speech, { weekday: "long", day: "numeric", month: "long" });
+  $("#typeBox summary").textContent = u.typeLink;
+  $("#typed").placeholder = u.typeHint;
+  $("#sendBtn").textContent = u.sendTyped;
+  $("#caption").hidden = view !== "visit";
   document.documentElement.lang = data.lang;
-  $("#lang").value = data.lang;
   if (view === "home") renderHome();
   if (view === "baby") renderBaby();
   if (view === "month") renderMonth();
@@ -828,9 +904,9 @@ function render() {
     $("#voiceSel").value = data.voice || "auto";
     const m = voiceMode();
     $("#voiceNow").textContent =
-      m === "browser" ? "Voice now: this browser's speech recognizer." :
-      m === "gemini" ? "Voice now: recorded here, understood by Gemini." :
-      "Voice now: not available. This browser has no speech recognizer (Firefox doesn't), so add a Gemini key or use Chrome.";
+      m === "browser" ? "Right now: using this browser's speech recognition." :
+      m === "gemini" ? "Right now: recording here, Gemini writes out what you said." :
+      "Right now: voice is off. This browser has no speech recognition (Firefox doesn't), so add a Gemini key above or use Chrome.";
   }
   setMic($("#mic").dataset.state || "idle");
 }
@@ -839,7 +915,11 @@ function render() {
 document.addEventListener("click", (e) => {
   const t = e.target.closest("button");
   if (!t) return;
-  if (t.dataset.view) { stopListening(); return show(t.dataset.view); }
+  if (t.dataset.view) {
+    stopListening();
+    if (t.dataset.view !== "visit" && convo.step !== "idle" && view === "visit") resetConvo();
+    return show(t.dataset.view);
+  }
   if (t.dataset.baby) return show("baby", data.babies.find((b) => b.id === t.dataset.baby));
   if (t.dataset.start) { resetConvo(); return startVisit(data.babies.find((b) => b.id === t.dataset.start)); }
   if (t.dataset.tap) { const [f, v] = t.dataset.tap.split(":"); return tapAnswer(f, v); }
@@ -869,22 +949,24 @@ $("#typeForm").addEventListener("submit", (e) => {
   handle(v, 1);
 });
 
-$("#saveYes").addEventListener("click", () => { logLine("her", "✓"); save(); });
-$("#saveNo").addEventListener("click", () => { logLine("her", "✗"); ask(S().whatChange, "fix"); });
+$("#saveYes").addEventListener("click", () => { stopListening(); logLine("her", S().ui.saveVisit); save(); });
+$("#saveNo").addEventListener("click", () => { stopListening(); logLine("her", S().ui.changeSomething); ask(S().whatChange, "fix"); });
 $("#endBtn").addEventListener("click", () => {
   stopListening();
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   resetConvo();
   show("home");
 });
-$("#lang").addEventListener("change", (e) => { data.lang = e.target.value; persist(); render(); });
+for (const l of document.querySelectorAll("[data-lang]"))
+  l.addEventListener("click", () => { data.lang = l.dataset.lang; persist(); render(); });
 $("#keyForm").addEventListener("submit", (e) => {
   e.preventDefault();
   data.geminiKey = $("#keyIn").value.trim();
   data.voice = $("#voiceSel").value;
   browserVoiceBroken = false;
   persist();
-  toast("✓");
+  toast("Settings saved");
+  render();
 });
 $("#resetBtn").addEventListener("click", () => {
   if (!confirm("Reset to the sample babies? Visits you logged will be deleted.")) return;
@@ -902,6 +984,8 @@ if (params.get("lang") in LANGS) data.lang = params.get("lang");
 if ("speechSynthesis" in window) speechSynthesis.getVoices();
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
 render();
+// Keep page content clear of the fixed dock, whose height changes with the captions.
+new ResizeObserver(() => (document.body.style.paddingBottom = $("#dock").offsetHeight + 16 + "px")).observe($("#dock"));
 
 // Testing: ?quiet&say=Meena's baby|weight 2.8|yes plays utterances through the conversation.
 if (params.has("say")) {

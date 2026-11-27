@@ -5,7 +5,9 @@ She speaks the visit in Hindi, Tamil, English or a mix; the app fills the newbor
 checklist, asks aloud only for what is missing, flags danger signs for same-day
 referral, reads the record back before saving, and totals her monthly incentive.
 
-Static web app, no build step. Open `index.html` through any web server.
+Static web app, no build step, no keys needed to start.
+
+Run it: `docker compose up`, then open http://localhost:8080 in Chrome. Or serve the folder with any web server (`python3 -m http.server`).
 
 - Speech in and out: the browser's Web Speech API. Voice input needs Chrome or Edge
   (Android Chrome is the target); other browsers fall back to the "type here" box.

@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#7a2e1f">
+  <meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111311" media="(prefers-color-scheme: dark)">
   <meta name="description" content="Voice visit log for ASHA workers doing home-based newborn care.">
   <title>AshaVaani</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -11,14 +12,16 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header>
-    <h1>Asha<span>Vaani</span></h1>
-    <select id="lang" aria-label="Language">
-      <option value="en">English</option>
-      <option value="hi">हिंदी</option>
-      <option value="ta">தமிழ்</option>
-    </select>
-    <button class="icon" data-view="settings" aria-label="Settings">⚙</button>
+  <header class="bar">
+    <div class="brand">
+      <span class="mark">AshaVaani</span>
+      <span id="dateline"></span>
+    </div>
+    <div class="langs" role="group" aria-label="Language">
+      <button data-lang="en" lang="en">EN</button>
+      <button data-lang="hi" lang="hi">हिं</button>
+      <button data-lang="ta" lang="ta">தமி</button>
+    </div>
   </header>
 
   <main>
@@ -27,52 +30,65 @@
     <section id="month" hidden></section>
 
     <section id="visit" hidden>
-      <div id="visitHead"></div>
-      <div id="danger" role="alert" hidden></div>
-      <div id="checklist" hidden></div>
+      <div id="sheet" class="sheet"></div>
       <div id="tap" hidden></div>
       <div id="saveBtns" hidden>
-        <button id="saveYes" class="primary">✓</button>
-        <button id="saveNo">✗</button>
+        <button id="saveYes" class="primary"></button>
+        <button id="saveNo" class="secondary"></button>
       </div>
-      <ol id="log" aria-live="polite"></ol>
-      <p id="interim"></p>
-      <button id="endBtn" class="quiet"></button>
+      <details id="convoLog">
+        <summary></summary>
+        <ol id="log"></ol>
+      </details>
+      <button id="endBtn" class="link"></button>
     </section>
 
     <section id="settings" hidden>
-      <h2>Settings</h2>
-      <p class="sub">The app understands Hindi, Tamil and English on the phone, with no internet needed for that part. A free Google Gemini key makes it better at unusual phrasing.</p>
-      <form id="keyForm">
-        <label for="keyIn">Google Gemini key (optional, free from aistudio.google.com)</label>
-        <input id="keyIn" type="password" autocomplete="off" placeholder="AIza…">
-        <label for="voiceSel">How to hear you</label>
+      <h2>Settings and privacy</h2>
+      <form id="keyForm" class="stack">
+        <label for="keyIn">Google Gemini key <span class="muted">(optional)</span></label>
+        <input id="keyIn" type="password" autocomplete="off" spellcheck="false">
+        <p class="muted small">Free from aistudio.google.com. Without it, the app still understands Hindi, Tamil and English on the phone; the key helps with unusual phrasing, and is needed for voice in browsers without speech recognition, such as Firefox.</p>
+        <label for="voiceSel">How the app hears you</label>
         <select id="voiceSel">
-          <option value="auto">Automatic: browser's recognizer if it has one, else Gemini</option>
-          <option value="gemini">Always Gemini (better with mixed languages, needs internet)</option>
+          <option value="auto">Browser speech recognition, Gemini if unavailable</option>
+          <option value="gemini">Always Gemini (better with mixed languages)</option>
         </select>
-        <p id="voiceNow" class="sub"></p>
-        <button class="primary">Save</button>
+        <p id="voiceNow" class="muted small"></p>
+        <button class="primary">Save settings</button>
       </form>
-      <button id="resetBtn" class="quiet">Reset to sample babies</button>
+      <h3>Where your data goes</h3>
+      <p class="small">Visit records are stored only on this phone. Nothing is uploaded to an AshaVaani server; there is none. In Chrome, speech recognition is done by Google's speech service. If you add a Gemini key, what you say (text, or audio when recording) is sent to Google's Gemini API under your own key and Google's terms. This is a hackathon prototype using sample data, not an official health record.</p>
+      <button id="resetBtn" class="secondary">Delete my visits and restore sample babies</button>
     </section>
   </main>
 
   <div id="dock">
-    <form id="typeForm">
-      <input id="typed" autocomplete="off" enterkeyhint="send">
-      <button id="sendBtn"></button>
-    </form>
-    <div class="dockrow">
-      <button data-view="home"></button>
-      <button id="mic" data-state="idle" aria-label="Speak">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12h-2Z"/></svg>
-      </button>
-      <button data-view="month"></button>
+    <div id="caption" aria-live="polite">
+      <p id="capApp"></p>
+      <p id="capHer"></p>
+      <p id="interim"></p>
+      <p id="capSys"></p>
     </div>
-    <div id="micLabel"></div>
+    <div class="dockrow">
+      <button data-view="home" class="navbtn"></button>
+      <div class="micwrap">
+        <button id="mic" data-state="idle" aria-describedby="micLabel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5.5a3 3 0 0 0 3 3Zm5.5-3a5.5 5.5 0 0 1-11 0H5a7 7 0 0 0 6 6.93V21h2v-2.57a7 7 0 0 0 6-6.93h-1.5Z"/></svg>
+        </button>
+        <span id="micLabel"></span>
+      </div>
+      <button data-view="month" class="navbtn"></button>
+    </div>
+    <details id="typeBox">
+      <summary></summary>
+      <form id="typeForm">
+        <input id="typed" autocomplete="off" enterkeyhint="send" aria-label="Type what you would say">
+        <button id="sendBtn" class="secondary"></button>
+      </form>
+    </details>
   </div>
-  <div id="toast" hidden></div>
+  <div id="toast" role="status" hidden></div>
 
   <script type="module" src="app.js"></script>
 </body>

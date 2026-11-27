@@ -1,0 +1,10 @@
+# Serves AshaVaani as static files. Start with:  docker compose up
+# Then open http://localhost:8080 in Chrome (voice input needs Chrome/Edge, or a Gemini key in Settings).
+services:
+  web:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./:/usr/share/nginx/html:ro
+    restart: unless-stopped
