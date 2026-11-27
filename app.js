@@ -96,6 +96,20 @@ function monthStats() {
 
 // ---------- speech out ----------
 let speakToken = 0;
+// Robotic formant synthesizers (eSpeak on Linux, etc.) are worse than silence for Hindi and Tamil.
+const ROBOTIC = /espeak|mbrola|festival|flite|pico/i;
+let voices = [];
+function loadVoices() { if ("speechSynthesis" in window) voices = speechSynthesis.getVoices(); }
+// The best natural-sounding voice for a language, or null to show captions only.
+function pickVoice(lang) {
+  const want = LANGS[lang].speech.toLowerCase();
+  const ok = voices.filter((v) => v.lang.replace("_", "-").toLowerCase().startsWith(want.slice(0, 2)) && !ROBOTIC.test(v.name + " " + v.voiceURI));
+  if (!ok.length) return null;
+  const score = (v) =>
+    (v.lang.replace("_", "-").toLowerCase() === want ? 2 : 0) + (/google|natural|neural|microsoft|samsung/i.test(v.name) ? 1 : 0);
+  return ok.sort((a, b) => score(b) - score(a))[0];
+}
+
 function say(text, then) {
   logLine("app", text);
   convo.lastSay = text;
@@ -107,12 +121,12 @@ function say(text, then) {
     setMic("idle");
     then && then();
   };
-  if (QUIET || !("speechSynthesis" in window)) { setTimeout(done, 50); return; }
+  const voice = QUIET || data.speak === false ? null : pickVoice(data.lang);
+  if (!voice) { setTimeout(done, 50); return; } // captions only
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = LANGS[data.lang].speech;
-  const voice = speechSynthesis.getVoices().find((v) => v.lang.replace("_", "-").startsWith(u.lang.slice(0, 2)));
-  if (voice) u.voice = voice;
+  u.voice = voice;
   u.rate = 0.9;
   u.onend = done;
   u.onerror = done;
@@ -902,6 +916,11 @@ function render() {
   if (view === "settings") {
     $("#keyIn").value = data.geminiKey;
     $("#voiceSel").value = data.voice || "auto";
+    $("#speakSel").value = data.speak === false ? "off" : "on";
+    const v = pickVoice(data.lang);
+    $("#speakNow").textContent = v
+      ? `Replies in ${LANGS[data.lang].label} are spoken with “${v.name}”.`
+      : `This device has no natural-sounding ${LANGS[data.lang].label} voice, so replies are shown as captions only. Android phones with Google's speech services have one.`;
     const m = voiceMode();
     $("#voiceNow").textContent =
       m === "browser" ? "Right now: using this browser's speech recognition." :
@@ -963,6 +982,7 @@ $("#keyForm").addEventListener("submit", (e) => {
   e.preventDefault();
   data.geminiKey = $("#keyIn").value.trim();
   data.voice = $("#voiceSel").value;
+  data.speak = $("#speakSel").value === "on";
   browserVoiceBroken = false;
   persist();
   toast("Settings saved");
@@ -981,7 +1001,10 @@ if (location.hash.startsWith("#setup=")) {
   history.replaceState(null, "", location.pathname + location.search);
 }
 if (params.get("lang") in LANGS) data.lang = params.get("lang");
-if ("speechSynthesis" in window) speechSynthesis.getVoices();
+if ("speechSynthesis" in window) {
+  loadVoices();
+  speechSynthesis.addEventListener?.("voiceschanged", () => { loadVoices(); if (view === "settings") render(); });
+}
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
 render();
 // Keep page content clear of the fixed dock, whose height changes with the captions.
