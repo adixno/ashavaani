@@ -254,3 +254,51 @@ main { max-width: 600px; margin: 0 auto; padding: 0 var(--s4) var(--s4); }
 #resetBtn { margin-top: var(--s2); }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* claim form: the paper register the ANM verifies */
+#claim { margin-inline: calc(50% - min(480px, 50vw - var(--s4))); }
+.paper {
+  margin-top: var(--s4); padding: var(--s5) var(--s4);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r);
+}
+.paper h2 { margin-top: 0; }
+.formhead {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--s4) var(--s5); margin-bottom: var(--s5);
+}
+.ff { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); min-width: 0; }
+.ff input, .ff b {
+  font-size: 16px; color: var(--ink); font-weight: 600;
+  border: 0; border-bottom: 1px solid var(--ink); background: none; padding: 2px 0 4px; border-radius: 0; width: 100%;
+}
+.ff b { border-bottom-color: transparent; }
+.regwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; scrollbar-color: var(--line) var(--surface); }
+/* On a phone the register scrolls sideways, which hides the total column; say the total under it. */
+.claimtotal { display: flex; justify-content: space-between; margin: var(--s3) 0 0; font-weight: 650; }
+@media (min-width: 760px) { .claimtotal { display: none; } }
+.register { border-collapse: collapse; width: 100%; font-size: 14px; white-space: nowrap; }
+.register th, .register td { padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); text-align: left; }
+.register thead th { font-size: 12px; font-weight: 650; color: var(--muted); background: var(--surface-2); }
+.register tbody th { font-weight: 600; position: sticky; left: 0; background: var(--surface); }
+.register td + td, .register th + td { border-left: 1px solid var(--line); }
+.register .num { text-align: right; }
+.register tfoot th { text-align: right; font-weight: 650; }
+.register tfoot th, .register tfoot td { border-bottom: 0; border-top: 2px solid var(--ink); }
+.signs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s5); margin: var(--s6) 0 var(--s4); font-size: 13px; color: var(--muted); }
+.sigline { display: block; height: 40px; border-bottom: 1px solid var(--ink); margin-bottom: var(--s1); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; margin-top: var(--s4); }
+
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  :root { --bg: #fff; --surface: #fff; --surface-2: #f2f2f2; --ink: #000; --muted: #333; --line: #999; --bad: #000; }
+  body { padding: 0 !important; background: #fff; font-size: 12pt; }
+  .noprint, .actions, #toast, .claimtotal { display: none !important; }
+  main { max-width: none; padding: 0; }
+  #claim { margin: 0; }
+  .paper { border: 0; padding: 0; margin: 0; }
+  .regwrap { overflow: visible; border: 0; }
+  .register { font-size: 10.5pt; }
+  .register th, .register td { border: 1px solid #000 !important; }
+  .register .late { font-style: italic; }
+  .ff input { border-bottom-color: #000; }
+}

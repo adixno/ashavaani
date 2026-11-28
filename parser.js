@@ -71,9 +71,37 @@ const NUM_WORDS = {
 };
 const POINT = r("^(point|dot|decimal|dashamlav|pulli)$|^(पॉइंट|प्वाइंट|दशमलव|பாயிண்ட்|புள்ளி)$");
 
+// How weights are really said: "ढाई किलो" (2½), "साढ़े तीन" (3½), "पौने तीन" (2¾),
+// "ரெண்டரை" (2½), "ரெண்டே முக்கால்" (2¾), "மூணே கால்" (3¼).
+const TA_ROOT = { "ஒன்ற": 1, "ரெண்ட": 2, "இரண்ட": 2, "மூண": 3, "மூன்ற": 3, "நால": 4, rend: 2, irend: 2, moon: 3, naal: 4, onn: 1 };
+const numOf = (w) => NUM_WORDS[w.toLowerCase()] ?? (/^\d+$/.test(w) ? +w : undefined);
+function fractions(text) {
+  let t = text
+    .replace(/\b(dedh|derh|dedd)\b|डेढ़|डेढ/gi, "1.5")
+    .replace(/\b(dhai|dhaai|adhai)\b|ढाई/gi, "2.5");
+  t = t.replace(/(?:\b(sawa|sava|saadhe|sadhe|sade|paune|pone)\b|(सवा|साढ़े|साढे|पौने))\s+(\S+)/gi, (all, lat, dev, num) => {
+    const n = numOf(num);
+    if (n === undefined) return all;
+    const mod = (lat || dev).toLowerCase();
+    const d = /sawa|sava|सवा/.test(mod) ? 0.25 : /paune|pone|पौने/.test(mod) ? -0.25 : 0.5;
+    return String(n + d);
+  });
+  // Tamil: root + அரை / arai (half), root + ே கால் (quarter), root + ே முக்கால் (three quarters).
+  t = t.replace(/(ஒன்ற|ரெண்ட|இரண்ட|மூண|மூன்ற|நால)ரை|\b(onn|irend|rend|moon|naal)arai\b/gi, (all, ta, lat) => String(TA_ROOT[(ta || lat).toLowerCase()] + 0.5));
+  t = t.replace(/(\S+?)ே?\s+(முக்கால்|கால்)(?=\s|$)/g, (all, num, frac) => {
+    const n = numOf(num) ?? numOf(num.replace(/ே$/, "") + "ு");
+    return n === undefined ? all : String(n + (frac === "கால்" ? 0.25 : 0.75));
+  });
+  t = t.replace(/\b(\S+?)e\s+(mukkal|kaal)\b/gi, (all, num, frac) => {
+    const n = numOf(num + "u") ?? numOf(num);
+    return n === undefined ? all : String(n + (/mukkal/i.test(frac) ? 0.75 : 0.25));
+  });
+  return t;
+}
+
 // Turn spelled-out numbers into digits: "two point eight" -> "2.8", "दो पॉइंट आठ" -> "2.8".
 export function normaliseNumbers(text) {
-  const words = text.split(/\s+/);
+  const words = fractions(text).split(/\s+/);
   const out = [];
   for (let i = 0; i < words.length; i++) {
     const w = words[i].toLowerCase().replace(/[,.।]+$/, "");

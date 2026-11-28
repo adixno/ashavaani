@@ -832,7 +832,92 @@ function renderMonth() {
           ${track(b)}</li>`;
       })
       .join("")}</ul>
-    <p class="muted small">${esc(u.logged(m.visits, m.referrals))}</p>`;
+    <p class="muted small">${esc(u.logged(m.visits, m.referrals))}</p>
+    <button class="primary" data-view="claim">${esc(u.openClaim)}</button>`;
+}
+
+// ---------- claim form ----------
+// One row per baby with a visit this month, shaped like the paper HBNC register the ANM verifies.
+function claimRows() {
+  const ym = today().slice(0, 7);
+  return data.babies
+    .filter((b) => Object.values(b.visits).some((v) => v.date.slice(0, 7) === ym))
+    .map((b) => {
+      const sch = schedule(b);
+      const logged = VISIT_DAYS.filter((d) => b.visits[d]);
+      const last = logged.length ? b.visits[logged[logged.length - 1]] : null;
+      const referred = Object.values(b.visits).some((v) => v.referral);
+      const claim = isComplete(b) && b.visits[42].date.slice(0, 7) === ym ? INCENTIVE : 0;
+      return { b, sch, weight: last?.weight, referred, claim };
+    });
+}
+
+function renderClaim() {
+  const u = S().ui;
+  const p = data.profile || {};
+  const rows = claimRows();
+  const total = rows.reduce((a, r) => a + r.claim, 0);
+  const month = new Date().toLocaleDateString(LANGS[data.lang].speech, { month: "long", year: "numeric" });
+  const short = (d) => parseISO(d).toLocaleDateString(LANGS[data.lang].speech, { day: "numeric", month: "short" });
+  const cell = (s) =>
+    s.status === "done" ? `<td>${esc(short(s.visit.date))}</td>`
+    : s.status === "missed" ? `<td class="late">${esc(u.missedMark)}</td>`
+    : `<td></td>`;
+  const field = (k, label) =>
+    `<label class="ff"><span>${esc(label)}</span><input data-profile="${k}" value="${esc(p[k] || "")}" autocomplete="off"></label>`;
+  $("#claim").innerHTML = `
+    <div class="paper">
+      <h2>${esc(u.claimForm)}</h2>
+      <div class="formhead">
+        ${field("name", u.ashaName)}${field("village", u.village)}${field("subcentre", u.subCentre)}
+        <div class="ff"><span>${esc(u.monthCol)}</span><b>${esc(month)}</b></div>
+      </div>
+      <div class="regwrap" tabindex="0" aria-label="${esc(u.claimRows(rows.length))}">
+        <table class="register">
+          <thead><tr>
+            <th scope="col">#</th><th scope="col">${esc(u.colMother)}</th><th scope="col">${esc(u.colBorn)}</th>
+            ${VISIT_DAYS.map((d) => `<th scope="col">${esc(u.dayCol(d))}</th>`).join("")}
+            <th scope="col">${esc(u.colWeight)}</th><th scope="col">${esc(u.colReferred)}</th><th scope="col" class="num">${esc(u.colClaim)}</th>
+          </tr></thead>
+          <tbody>${rows.map((r, i) => `<tr>
+            <td>${i + 1}</td><th scope="row">${esc(nameOf(r.b))}</th><td>${esc(short(r.b.dob))}</td>
+            ${r.sch.map(cell).join("")}
+            <td>${r.weight ? esc(r.weight.toFixed(2)) + " kg" : ""}</td>
+            <td${r.referred ? ' class="late"' : ""}>${r.referred ? esc(u.yes) : "–"}</td>
+            <td class="num">${r.claim ? "₹" + r.claim : "–"}</td>
+          </tr>`).join("")}</tbody>
+          <tfoot><tr><th scope="row" colspan="${VISIT_DAYS.length + 5}">${esc(u.total)}</th><td class="num"><b>₹${total}</b></td></tr></tfoot>
+        </table>
+      </div>
+      <p class="claimtotal"><span>${esc(u.total)}</span><span>₹${total}</span></p>
+      <div class="signs">
+        <div><span class="sigline"></span>${esc(u.signAsha)}</div>
+        <div><span class="sigline"></span>${esc(u.signAnm)}</div>
+      </div>
+      <p class="muted small">${esc(u.claimNote)}</p>
+    </div>
+    <div class="actions">
+      <button class="primary" id="printClaim">${esc(u.printClaim)}</button>
+      <button class="secondary" id="shareClaim">${esc(u.shareClaim)}</button>
+      <button class="link" data-view="month">${esc(u.backMonth)}</button>
+    </div>`;
+}
+
+// Plain-text version for WhatsApp or SMS to the ANM.
+function claimText() {
+  const u = S().ui;
+  const p = data.profile || {};
+  const rows = claimRows();
+  const month = new Date().toLocaleDateString(LANGS[data.lang].speech, { month: "long", year: "numeric" });
+  const lines = [`${u.claimForm}: ${month}`, [p.name, p.village, p.subcentre].filter(Boolean).join(", "), ""];
+  rows.forEach((r, i) => {
+    const done = r.sch.filter((s) => s.status === "done").map((s) => s.day);
+    const missed = r.sch.filter((s) => s.status === "missed").map((s) => s.day);
+    lines.push(`${i + 1}. ${nameOf(r.b)}: ${u.visitsOf(done.length)}${missed.length ? `, ${u.missedDays(missed)}` : ""}` +
+      `${r.referred ? `, ${u.colReferred}` : ""}${r.claim ? `, ₹${r.claim}` : ""}`);
+  });
+  lines.push("", `${u.total}: ₹${rows.reduce((a, r) => a + r.claim, 0)}`);
+  return lines.filter((l, i) => l || i > 1).join("\n");
 }
 
 function dangerText() {
@@ -896,11 +981,12 @@ function renderVisit() {
 }
 
 function render() {
-  for (const v of ["home", "baby", "month", "visit", "settings"]) $("#" + v).hidden = v !== view;
+  for (const v of ["home", "baby", "month", "claim", "visit", "settings"]) $("#" + v).hidden = v !== view;
   const u = S().ui;
   for (const n of document.querySelectorAll(".navbtn")) {
     n.textContent = u[n.dataset.view];
-    n.setAttribute("aria-current", n.dataset.view === view ? "page" : "false");
+    const here = n.dataset.view === view || (view === "claim" && n.dataset.view === "month");
+    n.setAttribute("aria-current", here ? "page" : "false");
   }
   for (const l of document.querySelectorAll("[data-lang]")) l.setAttribute("aria-pressed", String(l.dataset.lang === data.lang));
   $("#dateline").textContent = new Date().toLocaleDateString(LANGS[data.lang].speech, { weekday: "long", day: "numeric", month: "long" });
@@ -912,6 +998,7 @@ function render() {
   if (view === "home") renderHome();
   if (view === "baby") renderBaby();
   if (view === "month") renderMonth();
+  if (view === "claim") renderClaim();
   if (view === "visit") renderVisit();
   if (view === "settings") {
     $("#keyIn").value = data.geminiKey;
@@ -941,6 +1028,8 @@ document.addEventListener("click", (e) => {
   }
   if (t.dataset.baby) return show("baby", data.babies.find((b) => b.id === t.dataset.baby));
   if (t.dataset.start) { resetConvo(); return startVisit(data.babies.find((b) => b.id === t.dataset.start)); }
+  if (t.id === "printClaim") return window.print();
+  if (t.id === "shareClaim") return shareClaim();
   if (t.dataset.tap) { const [f, v] = t.dataset.tap.split(":"); return tapAnswer(f, v); }
   if (t.hasAttribute("data-weight")) {
     const v = parseFloat($("#wIn").value);
@@ -966,6 +1055,28 @@ $("#typeForm").addEventListener("submit", (e) => {
   if (view !== "visit") { resetConvo(); show("visit"); convo.step = "baby"; }
   if (convo.step === "saved") convo.step = "idle";
   handle(v, 1);
+});
+
+async function shareClaim() {
+  const text = claimText();
+  try {
+    if (navigator.share) return await navigator.share({ text });
+  } catch (e) {
+    if (e.name === "AbortError") return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(S().ui.copied);
+  } catch {
+    prompt("", text);
+  }
+}
+// Her name, village and sub-centre: typed once on the claim form, remembered after.
+document.addEventListener("input", (e) => {
+  const k = e.target.dataset?.profile;
+  if (!k) return;
+  data.profile = { ...(data.profile || {}), [k]: e.target.value };
+  persist();
 });
 
 $("#saveYes").addEventListener("click", () => { stopListening(); logLine("her", S().ui.saveVisit); save(); });
@@ -1017,7 +1128,7 @@ if (params.has("say")) {
   convo.step = "baby";
   for (const u of params.get("say").split("|")) await handle(u, 1);
 }
-if (params.get("view") in { home: 1, month: 1, settings: 1 }) show(params.get("view"));
+if (params.get("view") in { home: 1, month: 1, claim: 1, settings: 1 }) show(params.get("view"));
 if (params.get("baby")) show("baby", data.babies.find((b) => b.id === params.get("baby")));
 
 // For testing in a browser console or headless run.
