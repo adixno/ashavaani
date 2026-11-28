@@ -449,11 +449,22 @@ function checkWeight(parsed, confidence) {
   return false;
 }
 
+// No newborn in the first six weeks weighs under half a kilo or over seven: never save that, even on "yes".
+const impossibleWeight = (w) => w < 0.5 || w > 7;
+function askWeightCheck(prefix = "") {
+  const w = convo.pending;
+  if (impossibleWeight(w)) {
+    convo.pending = null;
+    return askField("weight", prefix + S().impossibleWeight(w) + " " + S().sayAgainWeight);
+  }
+  return ask(prefix + S().confirmWeight(w), "confirmWeight");
+}
+
 async function onReport(text, confidence, lead = "") {
   const parsed = await understand(text, null);
   merge(parsed);
   convo.failures = 0;
-  if (checkWeight(parsed, confidence)) return ask(lead + dangerPrefix() + S().confirmWeight(convo.pending), "confirmWeight");
+  if (checkWeight(parsed, confidence)) return askWeightCheck(lead + dangerPrefix());
   next(lead + dangerPrefix());
 }
 
@@ -462,7 +473,7 @@ async function onField(text, confidence) {
   const parsed = await understand(text, asking);
   merge(parsed);
   const needConfirm = checkWeight(parsed, confidence);
-  if (needConfirm) return ask(dangerPrefix() + S().confirmWeight(convo.pending), "confirmWeight");
+  if (needConfirm) return askWeightCheck(dangerPrefix());
   if (convo.form[asking] == null) {
     convo.failures++;
     if (convo.failures >= 2) return showTapButtons(asking, S().didntGet + " " + S().tapInstead);
@@ -477,7 +488,7 @@ function onConfirmWeight(text) {
   const again = parseFields(text, "weight").fields.weight;
   if (yn === "yes") { convo.form.weight = convo.pending; convo.pending = null; return next(""); }
   if (again !== undefined && again >= 1 && again <= 6) { convo.form.weight = again; convo.pending = null; return next(""); }
-  if (again !== undefined) { convo.pending = again; return ask(S().confirmWeight(again), "confirmWeight"); }
+  if (again !== undefined) { convo.pending = again; return askWeightCheck(); }
   convo.pending = null;
   askField("weight", S().sayAgainWeight);
 }
@@ -525,7 +536,7 @@ async function onReadback(text, confidence) {
     if (checkWeight(parsed, confidence)) {
       convo.backToReadback = true;
       convo.changed = ["weight"];
-      return ask(S().confirmWeight(convo.pending), "confirmWeight");
+      return askWeightCheck();
     }
     const really = changed.filter((f) => before[f] !== convo.form[f]);
     return ask(dangerPrefix() + readback(really.length ? really : changed) + " " + S().shallSave, "readback");
