@@ -65,6 +65,7 @@ const NUM_WORDS = {
   zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
   ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5, chhe: 6, che: 6, saat: 7, aath: 8, nau: 9,
   "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "छह": 6, "छः": 6, "सात": 7, "आठ": 8, "नौ": 9, "शून्य": 0,
+  das: 10, pathu: 10, "दस": 10, "பத்து": 10,
   onnu: 1, rendu: 2, moonu: 3, naalu: 4, anju: 5, aaru: 6, ezhu: 7, ettu: 8, onbadhu: 9,
   "ஒன்னு": 1, "ஒன்று": 1, "ரெண்டு": 2, "இரண்டு": 2, "மூணு": 3, "மூன்று": 3, "நாலு": 4, "நான்கு": 4,
   "அஞ்சு": 5, "ஐந்து": 5, "ஆறு": 6, "ஏழு": 7, "எட்டு": 8, "ஒன்பது": 9,
@@ -92,9 +93,9 @@ function fractions(text) {
     const n = numOf(num) ?? numOf(num.replace(/ே$/, "") + "ு");
     return n === undefined ? all : String(n + (frac === "கால்" ? 0.25 : 0.75));
   });
-  t = t.replace(/\b(\S+?)e\s+(mukkal|kaal)\b/gi, (all, num, frac) => {
+  t = t.replace(/\b(\S+?)e\s+(mukk?aa?l|kaa?l)\b/gi, (all, num, frac) => {
     const n = numOf(num + "u") ?? numOf(num);
-    return n === undefined ? all : String(n + (/mukkal/i.test(frac) ? 0.75 : 0.25));
+    return n === undefined ? all : String(n + (/mukk/i.test(frac) ? 0.75 : 0.25));
   });
   return t;
 }

@@ -49,6 +49,8 @@ const REPORTS = [
   ["ரெண்டரை கிலோ", null, { weight: 2.5 }],
   ["எடை ரெண்டே முக்கால் கிலோ", null, { weight: 2.75 }],
   ["moone kaal kilo", null, { weight: 3.25 }],
+  ["edai rende mukkaal kilo", null, { weight: 2.75 }],
+  ["weight das kilo", null, { weight: 10 }],
   ["udambu jillunu irukku", null, { temperature: "cold" }],
 
   // Short answers to the question just asked
