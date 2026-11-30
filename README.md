@@ -9,7 +9,7 @@ She says the visit out loud in Hindi, Tamil, English or a mix of them ("Meena ka
 ## Run it
 
 ```
-docker compose up
+docker compose up --build
 ```
 
 Then open http://localhost:8080. No keys or accounts are needed. Without Docker, serve the folder with any static server, e.g. `python3 -m http.server`.

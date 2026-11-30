@@ -1,0 +1,21 @@
+name: check
+on: [push, workflow_dispatch]
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the app exactly as judges will
+        run: docker compose up -d --build
+      - name: The page on port 8080 is AshaVaani, not a default server page
+        run: |
+          for i in $(seq 1 20); do curl -fs http://localhost:8080/ > page.html && break; sleep 1; done
+          grep -q "<title>AshaVaani</title>" page.html
+          curl -fsI http://localhost:8080/app.js | grep -i "content-type: .*javascript"
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm test
