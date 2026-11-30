@@ -115,14 +115,15 @@ main { max-width: 600px; margin: 0 auto; padding: 0 var(--s4) var(--s4); }
 /* home */
 .duelist, .register, .claims, .schedule { list-style: none; margin: 0; padding: 0; }
 .duelist li {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--s3);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3);
   padding: var(--s3) var(--s4); margin-bottom: var(--s2);
   background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--due); border-radius: var(--r);
 }
 .who { display: flex; flex-direction: column; min-width: 0; }
 .when { color: var(--due); font-size: 15px; font-weight: 600; }
 .when.late { color: var(--bad); }
-.duelist .primary { flex: none; max-width: 52%; line-height: 1.2; padding: var(--s2) var(--s3); }
+.duelist .who { flex: 1 1 150px; }
+.duelist .primary { flex: 0 1 auto; line-height: 1.2; padding: var(--s2) var(--s3); }
 
 .register { border-top: 1px solid var(--line); }
 .regrow {
@@ -276,14 +277,14 @@ main { max-width: 600px; margin: 0 auto; padding: 0 var(--s4) var(--s4); }
 /* On a phone the register scrolls sideways, which hides the total column; say the total under it. */
 .claimtotal { display: flex; justify-content: space-between; margin: var(--s3) 0 0; font-weight: 650; }
 @media (min-width: 760px) { .claimtotal { display: none; } }
-.register { border-collapse: collapse; width: 100%; font-size: 14px; white-space: nowrap; }
-.register th, .register td { padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); text-align: left; }
-.register thead th { font-size: 12px; font-weight: 650; color: var(--muted); background: var(--surface-2); }
-.register tbody th { font-weight: 600; position: sticky; left: 0; background: var(--surface); }
-.register td + td, .register th + td { border-left: 1px solid var(--line); }
-.register .num { text-align: right; }
-.register tfoot th { text-align: right; font-weight: 650; }
-.register tfoot th, .register tfoot td { border-bottom: 0; border-top: 2px solid var(--ink); }
+.claimtable { border-collapse: collapse; width: 100%; font-size: 14px; white-space: nowrap; }
+.claimtable th, .claimtable td { padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); text-align: left; }
+.claimtable thead th { font-size: 12px; font-weight: 650; color: var(--muted); background: var(--surface-2); }
+.claimtable tbody th { font-weight: 600; position: sticky; left: 0; background: var(--surface); }
+.claimtable td + td, .claimtable th + td { border-left: 1px solid var(--line); }
+.claimtable .num { text-align: right; }
+.claimtable tfoot th { text-align: right; font-weight: 650; }
+.claimtable tfoot th, .claimtable tfoot td { border-bottom: 0; border-top: 2px solid var(--ink); }
 .signs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s5); margin: var(--s6) 0 var(--s4); font-size: 13px; color: var(--muted); }
 .sigline { display: block; height: 40px; border-bottom: 1px solid var(--ink); margin-bottom: var(--s1); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; margin-top: var(--s4); }
@@ -298,9 +299,9 @@ main { max-width: 600px; margin: 0 auto; padding: 0 var(--s4) var(--s4); }
   #claim { margin: 0; }
   .paper { border: 0; padding: 0; margin: 0; }
   .regwrap { overflow: visible; border: 0; }
-  .register { font-size: 10.5pt; }
-  .register th, .register td { border: 1px solid #000 !important; position: static !important; }
-  .register tbody th { font-weight: 600; }
-  .register .late { font-style: italic; }
+  .claimtable { font-size: 10.5pt; }
+  .claimtable th, .claimtable td { border: 1px solid #000 !important; position: static !important; }
+  .claimtable tbody th { font-weight: 600; }
+  .claimtable .late { font-style: italic; }
   .ff input { border-bottom-color: #000; }
 }

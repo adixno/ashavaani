@@ -884,7 +884,7 @@ function renderClaim() {
         <div class="ff"><span>${esc(u.monthCol)}</span><b>${esc(month)}</b></div>
       </div>
       <div class="regwrap" tabindex="0" aria-label="${esc(u.claimRows(rows.length))}">
-        <table class="register">
+        <table class="claimtable">
           <thead><tr>
             <th scope="col">#</th><th scope="col">${esc(u.colMother)}</th><th scope="col">${esc(u.colBorn)}</th>
             ${VISIT_DAYS.map((d) => `<th scope="col">${esc(u.dayCol(d))}</th>`).join("")}
